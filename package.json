@@ -1,0 +1,17 @@
+{
+  "name": "ha-afvalwijzer-card",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "weekstart": "^2.0.0"
+  }
+}
