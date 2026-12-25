@@ -1,7 +1,19 @@
 const DAY = 86400000;
 
 export function createHass({ language = 'nl', firstWeekday = 'monday', states = {} } = {}) {
-  return { language, locale: { language, first_weekday: firstWeekday }, states };
+  return {
+    language,
+    locale: { language, first_weekday: firstWeekday },
+    states,
+    // Like Home Assistant's: joins the parts that the entity has. `names` stands in for its registries.
+    formatEntityName: (state, name) =>
+      [name].flat().map(part => part.text || state.names?.[part.type]).filter(Boolean).join(' '),
+  };
+}
+
+// The same sensor with a device, which gives it the full name "<device> <entity>".
+export function deviceSensor(entity, days, device = 'Afvalwijzer 1234AB 1') {
+  return { ...sensor(`${device} ${entity}`, days), names: { entity, device } };
 }
 
 // A sensor like the integration's: the state is the date, the attribute the days left.

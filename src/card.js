@@ -1,4 +1,5 @@
 import { toEntityConfig } from './entities.js';
+import { entityName } from './entity-name.js';
 import { escapeHtml } from './escape-html.js';
 import { firstWeekdayIndex } from './first-weekday.js';
 import { localize, pageLanguage, userLanguage } from './localize.js';
@@ -175,18 +176,20 @@ export class AfvalwijzerCard extends HTMLElement {
   _render() {
     if (!this._hass || !this._config) return;
 
-    const items = this._config.entities.map(({ entity: id }) => {
+    const items = this._config.entities.map(({ entity: id, name }) => {
       const s = this._hass.states[id];
       if (!s) return null;
       const attrs = s.attributes || {};
-      const name = attrs.friendly_name || id;
+      // A name set on the card doesn't change the icon and color.
+      const ownName = entityName(this._hass, id);
       const days = this._getDays(s.state, attrs);
       return {
-        name, days,
+        name: entityName(this._hass, id, name),
+        days,
         rawDate: s.state,
         urgency: this._urgency(days),
-        color: this._color(name),
-        iconSvg: this._iconSvg(name, this._color(name).fg),
+        color: this._color(ownName),
+        iconSvg: this._iconSvg(ownName, this._color(ownName).fg),
         date: this._formatDate(s.state),
       };
     }).filter(Boolean).sort((a, b) => {

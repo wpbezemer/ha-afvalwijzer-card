@@ -24,5 +24,9 @@
   "editor.title_helper": "Leave empty for “{title}”",
   "editor.entities": "Entities",
   "editor.add_entity": "Add entity",
-  "editor.remove_entity": "Remove"
+  "editor.remove_entity": "Remove",
+  "editor.edit_entity": "Edit",
+  "editor.back": "Back",
+  "editor.entity": "Entity",
+  "editor.name": "Name"
 }

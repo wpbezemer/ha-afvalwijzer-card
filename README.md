@@ -16,6 +16,7 @@ Werkt samen met de [Afvalwijzer](https://github.com/xirixiz/homeassistant-afvalw
 - Automatische urgentie-kleuren (Vandaag / Morgen / Deze week / Volgende week)
 - Sorteert automatisch op dichtstbijzijnde ophaaldag
 - Groepeert per sectie op basis van kalenderweek
+- Korte namen, zonder de naam van het apparaat, of een eigen naam per entiteit
 - Eerste dag van de week volgens je Home Assistant-profiel
 - Nederlands en Engels, volgens de taal van je Home Assistant-profiel
 - Visuele editor met de invoervelden van Home Assistant zelf
@@ -47,7 +48,7 @@ Installeer eerst de Afvalwijzer integratie via HACS voordat je deze card gebruik
 
 ### Via de visuele editor
 
-Voeg een nieuwe kaart toe en zoek op **Afvalwijzer Card**. In de editor stel je de titel in en kun je sensoren kiezen, vervangen en verwijderen.
+Voeg een nieuwe kaart toe en zoek op **Afvalwijzer Card**. In de editor stel je de titel in en kun je sensoren kiezen, vervangen en verwijderen. Met het potlood open je de instellingen van een entiteit, zoals de naam.
 
 ### Via YAML
 
@@ -57,7 +58,8 @@ title: Afvalkalender
 entities:
   - sensor.afvalwijzer_restafval
   - sensor.afvalwijzer_gft
-  - sensor.afvalwijzer_papier
+  - entity: sensor.afvalwijzer_papier
+    name: Blauwe bak
   - sensor.afvalwijzer_pmd
 ```
 
@@ -66,7 +68,18 @@ entities:
 | Optie | Type | Standaard | Omschrijving |
 |-------|------|-----------|--------------|
 | `title` | string | `Afvalkalender` (Engels: `Waste calendar`) | Titel van de kaart |
-| `entities` | list | verplicht | Lijst van sensor entiteiten |
+| `entities` | list | verplicht | Lijst van sensor entiteiten: een entiteit-ID, of een object met de opties hieronder |
+
+Opties per entiteit:
+
+| Optie | Type | Standaard | Omschrijving |
+|-------|------|-----------|--------------|
+| `entity` | string | verplicht | Entiteit-ID van de sensor |
+| `name` | string of naamdelen | Naam van de entiteit | Naam op de kaart |
+
+### Namen
+
+De kaart toont de naam van de entiteit zonder de naam van het apparaat, bijvoorbeeld `Papier` in plaats van `Afvalwijzer 1234AB 1 Papier`. In de editor kun je per entiteit een eigen naam invullen, of een naam samenstellen uit delen zoals apparaat en entiteit. Het naamveld in de editor heeft Home Assistant 2025.11 of nieuwer nodig.
 
 ### Eerste dag van de week
 
@@ -85,7 +98,7 @@ De optie `week_starts_on` uit eerdere versies wordt niet meer gebruikt.
 
 ## Ondersteunde fracties
 
-De kaart herkent automatisch de fractie op basis van de `friendly_name` van de entiteit en toont het bijbehorende icoon en kleur:
+De kaart herkent automatisch de fractie op basis van de naam van de entiteit en toont het bijbehorende icoon en kleur. De naam van het apparaat en een eigen naam op de kaart tellen niet mee.
 
 | Fractie | Herkend op | Kleur |
 |---------|-----------|-------|

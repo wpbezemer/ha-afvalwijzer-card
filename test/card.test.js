@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { AfvalwijzerCard } from '../src/card.js';
-import { createHass, sensor } from './helpers.js';
+import { createHass, deviceSensor, sensor } from './helpers.js';
 
 beforeAll(() => customElements.define('afvalwijzer-card', AfvalwijzerCard));
 
@@ -108,6 +108,52 @@ test.each([
 ])('%s has its own accent color', (name, accent) => {
   const row = render({ 'sensor.x': sensor(name, 1) }).querySelector('.acard');
   expect(row.getAttribute('style')).toContain(`border-left:4px solid ${accent}`);
+});
+
+describe('names', () => {
+  const PAPER = 'sensor.papier';
+  const names = (entry, hass) =>
+    texts(render({ [PAPER]: deviceSensor('Papier', 1) }, { ...hass, config: { entities: [entry] } }), '.title');
+
+  test('leave out the device by default', () => {
+    expect(names(PAPER)).toEqual(['Papier']);
+  });
+
+  test.each([
+    ['Blauwe bak', 'Blauwe bak'],
+    [{ type: 'device' }, 'Afvalwijzer 1234AB 1'],
+    [[{ type: 'device' }, { type: 'entity' }], 'Afvalwijzer 1234AB 1 Papier'],
+    [[{ type: 'entity' }, { type: 'text', text: 'thuis' }], 'Papier thuis'],
+    ['', 'Papier'],
+  ])('can be set per entity: %j', (name, expected) => {
+    expect(names({ entity: PAPER, name })).toEqual([expected]);
+  });
+
+  test('use the full name when Home Assistant has no short one', () => {
+    expect(texts(render({ 'sensor.x': sensor('Papier thuis', 1) }), '.title')).toEqual(['Papier thuis']);
+  });
+
+  test('use the full name when Home Assistant has no name function', () => {
+    const card = document.createElement('afvalwijzer-card');
+    card.setConfig({ entities: [PAPER, { entity: 'sensor.gft', name: 'Groene bak' }] });
+    const states = { [PAPER]: deviceSensor('Papier', 1), 'sensor.gft': deviceSensor('GFT', 2) };
+    card.hass = { ...createHass({ states }), formatEntityName: undefined };
+    expect(texts(card.shadowRoot, '.title')).toEqual(['Afvalwijzer 1234AB 1 Papier', 'Groene bak']);
+  });
+});
+
+describe('icon and color', () => {
+  const style = (state, name) =>
+    render({ 'sensor.x': state }, { config: { entities: [{ entity: 'sensor.x', name }] } })
+      .querySelector('.acard').getAttribute('style');
+
+  test('do not follow a name set on the card', () => {
+    expect(style(deviceSensor('Papier', 1), 'Groene bak')).toContain('#2B7FC7');
+  });
+
+  test('do not follow the name of the device', () => {
+    expect(style(deviceSensor('Papier', 1, 'Groenstraat'))).toContain('#2B7FC7');
+  });
 });
 
 describe('language', () => {

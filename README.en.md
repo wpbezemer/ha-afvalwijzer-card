@@ -16,6 +16,7 @@ Works with the [Afvalwijzer](https://github.com/xirixiz/homeassistant-afvalwijze
 - Automatic urgency colors (Today / Tomorrow / This week / Next week)
 - Sorts by the nearest collection date automatically
 - Groups into sections by calendar week
+- Short names, without the name of the device, or your own name per entity
 - First day of the week from your Home Assistant profile
 - Dutch and English, following the language of your Home Assistant profile
 - Visual editor with Home Assistant's own input fields
@@ -47,7 +48,7 @@ Install the Afvalwijzer integration through HACS before you use this card.
 
 ### With the visual editor
 
-Add a new card and search for **Afvalwijzer Card**. In the editor you set the title, and you can choose, replace and remove sensors.
+Add a new card and search for **Afvalwijzer Card**. In the editor you set the title, and you can choose, replace and remove sensors. The pencil opens the settings of an entity, such as its name.
 
 ### With YAML
 
@@ -57,7 +58,8 @@ title: Waste calendar
 entities:
   - sensor.afvalwijzer_restafval
   - sensor.afvalwijzer_gft
-  - sensor.afvalwijzer_papier
+  - entity: sensor.afvalwijzer_papier
+    name: Blue bin
   - sensor.afvalwijzer_pmd
 ```
 
@@ -66,7 +68,18 @@ entities:
 | Option | Type | Default | Description |
 |--------|------|---------|-------------|
 | `title` | string | `Waste calendar` (Dutch: `Afvalkalender`) | Title of the card |
-| `entities` | list | required | List of sensor entities |
+| `entities` | list | required | List of sensor entities: an entity ID, or an object with the options below |
+
+Options per entity:
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `entity` | string | required | Entity ID of the sensor |
+| `name` | string or name parts | Name of the entity | Name on the card |
+
+### Names
+
+The card shows the name of the entity without the name of the device, for example `Papier` instead of `Afvalwijzer 1234AB 1 Papier`. In the editor you can enter your own name per entity, or build a name from parts such as device and entity. The name field in the editor needs Home Assistant 2025.11 or newer.
 
 ### First day of the week
 
@@ -85,7 +98,7 @@ The `week_starts_on` option from earlier versions is no longer used.
 
 ## Supported waste types
 
-The card recognizes the waste type from the entity's `friendly_name` and shows the matching icon and color:
+The card recognizes the waste type from the name of the entity and shows the matching icon and color. The name of the device and your own name on the card don't count.
 
 | Waste type | Recognized by | Color |
 |------------|---------------|-------|

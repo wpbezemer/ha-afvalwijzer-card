@@ -24,5 +24,9 @@
   "editor.title_helper": "Laat leeg voor “{title}”",
   "editor.entities": "Entiteiten",
   "editor.add_entity": "Entiteit toevoegen",
-  "editor.remove_entity": "Verwijderen"
+  "editor.remove_entity": "Verwijderen",
+  "editor.edit_entity": "Bewerken",
+  "editor.back": "Terug",
+  "editor.entity": "Entiteit",
+  "editor.name": "Naam"
 }
