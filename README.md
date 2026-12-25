@@ -17,6 +17,7 @@ Werkt samen met de [Afvalwijzer](https://github.com/xirixiz/homeassistant-afvalw
 - Sorteert automatisch op dichtstbijzijnde ophaaldag
 - Groepeert per sectie op basis van kalenderweek
 - Korte namen, zonder de naam van het apparaat, of een eigen naam per entiteit
+- Gesplitst icoon voor duo-containers, en een eigen afvalsoort en kleur per entiteit
 - Eerste dag van de week volgens je Home Assistant-profiel
 - Nederlands en Engels, volgens de taal van je Home Assistant-profiel
 - Visuele editor met de invoervelden van Home Assistant zelf
@@ -48,7 +49,7 @@ Installeer eerst de Afvalwijzer integratie via HACS voordat je deze card gebruik
 
 ### Via de visuele editor
 
-Voeg een nieuwe kaart toe en zoek op **Afvalwijzer Card**. In de editor stel je de titel in en kun je sensoren kiezen, vervangen en verwijderen. Met het potlood open je de instellingen van een entiteit, zoals de naam.
+Voeg een nieuwe kaart toe en zoek op **Afvalwijzer Card**. In de editor stel je de titel in en kun je sensoren kiezen, vervangen en verwijderen. Met het potlood open je de instellingen van een entiteit: de naam, de afvalsoort en de kleur.
 
 ### Via YAML
 
@@ -76,10 +77,31 @@ Opties per entiteit:
 |-------|------|-----------|--------------|
 | `entity` | string | verplicht | Entiteit-ID van de sensor |
 | `name` | string of naamdelen | Naam van de entiteit | Naam op de kaart |
+| `colors` | list | Kleur van de fractie | Eén kleur, of twee voor een gesplitst icoon |
+| `waste_types` | list | Fractie uit de naam | Eén fractie, of twee voor een gesplitst icoon: `rest`, `gft`, `papier`, `pmd` of `reiniging` |
 
 ### Namen
 
 De kaart toont de naam van de entiteit zonder de naam van het apparaat, bijvoorbeeld `Papier` in plaats van `Afvalwijzer 1234AB 1 Papier`. In de editor kun je per entiteit een eigen naam invullen, of een naam samenstellen uit delen zoals apparaat en entiteit. Het naamveld in de editor heeft Home Assistant 2025.11 of nieuwer nodig.
+
+### Duo-containers en kleuren
+
+Een duo-container is één container met twee soorten afval. De kaart toont daarvoor een gesplitst icoon, met de kleur en het icoon van allebei. Dat gebeurt vanzelf als de sensor een attribuut `waste_types` heeft met twee fracties, bijvoorbeeld `rest` en `gfte`.
+
+Anders kies je de fracties zelf met `waste_types`, en als je wilt ook de kleuren:
+
+```yaml
+entities:
+  - entity: sensor.afvalwijzer_restafval_gft
+    waste_types: [rest, gft]
+  - entity: sensor.afvalwijzer_papier_pmd
+    waste_types: [papier, pmd]
+    colors: [blue, "#ec5908"]
+```
+
+- Bij twee waarden is de eerste voor de linkerhelft en de tweede voor de rechterhelft.
+- Een kleur is een naam uit de kleurenlijst van Home Assistant, zoals `blue` of `deep-purple`, of een CSS-kleur zoals `#ec5908`. In de editor typ je een kleurcode in het zoekveld van de kleurenlijst.
+- Kies je in de editor een tweede afvalsoort, en staan er twee in de naam van de entiteit, zoals `Restafval/GFT`? Dan vult de editor de eerste in als voorstel.
 
 ### Eerste dag van de week
 

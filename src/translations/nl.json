@@ -28,5 +28,16 @@
   "editor.edit_entity": "Bewerken",
   "editor.back": "Terug",
   "editor.entity": "Entiteit",
-  "editor.name": "Naam"
+  "editor.name": "Naam",
+  "editor.color": "Kleur",
+  "editor.second_color": "Tweede kleur",
+  "editor.second_helper": "Voor een container met twee afvalsoorten",
+  "editor.waste_type": "Afvalsoort",
+  "editor.second_waste_type": "Tweede afvalsoort",
+  "editor.default_color": "Standaardkleur",
+  "waste_type.rest": "Restafval",
+  "waste_type.gft": "GFT / Bio",
+  "waste_type.papier": "Papier",
+  "waste_type.pmd": "Plastic / PMD",
+  "waste_type.reiniging": "Containerreiniging"
 }

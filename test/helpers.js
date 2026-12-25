@@ -12,8 +12,8 @@ export function createHass({ language = 'nl', firstWeekday = 'monday', states = 
 }
 
 // The same sensor with a device, which gives it the full name "<device> <entity>".
-export function deviceSensor(entity, days, device = 'Afvalwijzer 1234AB 1') {
-  return { ...sensor(`${device} ${entity}`, days), names: { entity, device } };
+export function deviceSensor(entity, days, device = 'Afvalwijzer 1234AB 1', attributes) {
+  return { ...sensor(`${device} ${entity}`, days, attributes), names: { entity, device } };
 }
 
 // A sensor like the integration's: the state is the date, the attribute the days left.

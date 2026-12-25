@@ -3,6 +3,7 @@ import { entityName } from './entity-name.js';
 import { escapeHtml } from './escape-html.js';
 import { firstWeekdayIndex } from './first-weekday.js';
 import { localize, pageLanguage, userLanguage } from './localize.js';
+import { chosenWasteTypes, ownColor, ownWasteTypes, toPair, wasteType } from './waste-types.js';
 
 export class AfvalwijzerCard extends HTMLElement {
   constructor() {
@@ -86,24 +87,25 @@ export class AfvalwijzerCard extends HTMLElement {
     };
   }
 
-  _color(name) {
-    const n = (name || '').toLowerCase();
-    if (n.includes('plastic') || n.includes('pmd'))
-      return { bg: '#FDE8D4', fg: '#C05A1A', accent: '#E8793A' };
-    if (n.includes('gft') || n.includes('bio') || n.includes('groen'))
-      return { bg: '#DDEFC9', fg: '#3B6D11', accent: '#5D9B2A' };
-    if (n.includes('papier') || n.includes('blauw') || n.includes('karton'))
-      return { bg: '#D4E8F6', fg: '#185FA5', accent: '#2B7FC7' };
-    if (n.includes('rest') || n.includes('grijs'))
-      return { bg: '#E5E5E2', fg: '#444441', accent: '#888780' };
-    if (n.includes('schoon') || n.includes('cleaning') || n.includes('reinig'))
-      return { bg: '#EDE9FE', fg: '#6D28D9', accent: '#7C3AED' };
-    return { bg: '#E5E5E2', fg: '#444441', accent: '#888780' };
+  // The colors and icons in the circle: one of each, or two next to each other for a duo container.
+  _icon(name, state, { colors, waste_types: wasteTypes }) {
+    const chosen = toPair(wasteTypes);
+    const types = chosenWasteTypes(chosen, ownWasteTypes(state, name));
+    const ownColors = toPair(colors).map(color => ownColor(escapeHtml(color)));
+
+    // One color is for both halves.
+    const iconColors = [...Array(Math.max(types.length, ownColors.length)).keys()]
+      .map(i => ownColors[i] || ownColors[0] || wasteType(types[i]).color);
+    // Two colors with one waste type share an icon: the chosen one, or the general one.
+    const svgs = types.length < iconColors.length
+      ? [this._iconSvg(chosen[0], wasteType().color.fg)]
+      : types.map((type, i) => this._iconSvg(type, iconColors[i].fg));
+    return { colors: iconColors, svgs };
   }
 
   _iconSvg(name, color) {
     const n = (name || '').toLowerCase();
-    const base = `xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+    const base = `xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" style="stroke:${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
     // ti-bottle (official tabler path)
     if (n.includes('plastic') || n.includes('pmd'))
       return `<svg ${base}><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M10 5h4v-2a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v2z"/><path d="M14 3.5c0 1.626 .507 3.212 1.45 4.537l.05 .07a8.093 8.093 0 0 1 1.5 4.694v6.199a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-6.2c0 -1.682 .524 -3.322 1.5 -4.693l.05 -.07a7.823 7.823 0 0 0 1.45 -4.537"/><path d="M7 14.803a2.4 2.4 0 0 0 1 -.803a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 1 -.805"/></svg>`;
@@ -176,7 +178,7 @@ export class AfvalwijzerCard extends HTMLElement {
   _render() {
     if (!this._hass || !this._config) return;
 
-    const items = this._config.entities.map(({ entity: id, name }) => {
+    const items = this._config.entities.map(({ entity: id, name, ...settings }) => {
       const s = this._hass.states[id];
       if (!s) return null;
       const attrs = s.attributes || {};
@@ -188,8 +190,7 @@ export class AfvalwijzerCard extends HTMLElement {
         days,
         rawDate: s.state,
         urgency: this._urgency(days),
-        color: this._color(ownName),
-        iconSvg: this._iconSvg(ownName, this._color(ownName).fg),
+        icon: this._icon(ownName, s, settings),
         date: this._formatDate(s.state),
       };
     }).filter(Boolean).sort((a, b) => {
@@ -208,12 +209,16 @@ export class AfvalwijzerCard extends HTMLElement {
         lastSection = section;
       }
       const { level } = item.urgency;
+      const [color, secondColor] = item.icon.colors;
       const hasBorder = level === 'today' || level === 'tomorrow' || level === 'soon';
       const borderColor = level === 'today' ? '#C0392B'
-        : level === 'tomorrow' ? item.color.accent : '#D4A017';
+        : level === 'tomorrow' ? color.accent : '#D4A017';
       const cardBg = (level === 'today' || level === 'tomorrow')
-        ? item.color.bg + '44'
+        ? color.tint
         : 'var(--card-background-color,#fff)';
+      const iconBg = secondColor
+        ? `linear-gradient(90deg, ${color.bg} 50%, ${secondColor.bg} 50%)`
+        : color.bg;
 
       cardsHtml += `
         <div class="acard" style="
@@ -221,8 +226,8 @@ export class AfvalwijzerCard extends HTMLElement {
           ${hasBorder
             ? `border-left:4px solid ${borderColor};border-top:none;border-right:none;border-bottom:none;`
             : 'border:0.5px solid var(--divider-color,#e0e0e0);'}">
-          <div class="icon" style="background:${item.color.bg}">
-            ${item.iconSvg}
+          <div class="icon${item.icon.svgs.length > 1 ? ' duo' : ''}" style="background:${iconBg}">
+            ${item.icon.svgs.join('')}
           </div>
           <div class="body">
             <p class="title">${escapeHtml(item.name)}</p>
@@ -249,6 +254,7 @@ export class AfvalwijzerCard extends HTMLElement {
         .sec-label:first-child { padding-top: 0; }
         .acard { display: flex; align-items: center; gap: 14px; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
         .icon { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .icon.duo svg { width: 16px; height: 16px; margin: 0 2px; }
         .body { flex: 1; min-width: 0; }
         .title { font-size: 14px; font-weight: 500; color: var(--primary-text-color); margin: 0 0 2px;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

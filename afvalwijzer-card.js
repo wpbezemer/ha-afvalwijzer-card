@@ -397,7 +397,18 @@
     "editor.edit_entity": "Edit",
     "editor.back": "Back",
     "editor.entity": "Entity",
-    "editor.name": "Name"
+    "editor.name": "Name",
+    "editor.color": "Color",
+    "editor.second_color": "Second color",
+    "editor.second_helper": "For a container with two waste types",
+    "editor.waste_type": "Waste type",
+    "editor.second_waste_type": "Second waste type",
+    "editor.default_color": "Standard color",
+    "waste_type.rest": "Residual waste",
+    "waste_type.gft": "Organic waste",
+    "waste_type.papier": "Paper",
+    "waste_type.pmd": "Plastic / PMD",
+    "waste_type.reiniging": "Container cleaning"
   };
 
   // src/translations/nl.json
@@ -431,7 +442,18 @@
     "editor.edit_entity": "Bewerken",
     "editor.back": "Terug",
     "editor.entity": "Entiteit",
-    "editor.name": "Naam"
+    "editor.name": "Naam",
+    "editor.color": "Kleur",
+    "editor.second_color": "Tweede kleur",
+    "editor.second_helper": "Voor een container met twee afvalsoorten",
+    "editor.waste_type": "Afvalsoort",
+    "editor.second_waste_type": "Tweede afvalsoort",
+    "editor.default_color": "Standaardkleur",
+    "waste_type.rest": "Restafval",
+    "waste_type.gft": "GFT / Bio",
+    "waste_type.papier": "Papier",
+    "waste_type.pmd": "Plastic / PMD",
+    "waste_type.reiniging": "Containerreiniging"
   };
 
   // src/localize.js
@@ -446,6 +468,50 @@
     const base = (language || "").toLowerCase().split("-")[0];
     const texts = Object.hasOwn(TRANSLATIONS, base) ? TRANSLATIONS[base] : en_default;
     return texts[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
+  }
+
+  // src/waste-types.js
+  var standard = (bg, fg, accent) => ({ bg, fg, accent, tint: `${bg}44` });
+  var WASTE_TYPES = [
+    { id: "pmd", words: ["plastic", "pmd"], color: standard("#FDE8D4", "#C05A1A", "#E8793A") },
+    { id: "gft", words: ["gft", "bio", "groen"], color: standard("#DDEFC9", "#3B6D11", "#5D9B2A") },
+    { id: "papier", words: ["papier", "blauw", "karton"], color: standard("#D4E8F6", "#185FA5", "#2B7FC7") },
+    { id: "rest", words: ["rest", "grijs"], color: standard("#E5E5E2", "#444441", "#888780") },
+    { id: "reiniging", words: ["schoon", "cleaning", "reinig"], color: standard("#EDE9FE", "#6D28D9", "#7C3AED") }
+  ];
+  var UNKNOWN = { color: standard("#E5E5E2", "#444441", "#888780") };
+  var WASTE_TYPE_IDS = ["rest", "gft", "papier", "pmd", "reiniging"];
+  function wasteType(name) {
+    const text = (name || "").toLowerCase();
+    return WASTE_TYPES.find(({ words }) => words.some((word) => text.includes(word))) || UNKNOWN;
+  }
+  function guessDuoTypes(name) {
+    const text = (name || "").toLowerCase();
+    const found = WASTE_TYPES.flatMap(({ id, words }) => {
+      const positions = words.map((word) => text.indexOf(word)).filter((position) => position >= 0);
+      return positions.length ? [{ id, position: Math.min(...positions) }] : [];
+    });
+    if (found.length !== 2 || found.some(({ id }) => id === "reiniging")) return null;
+    return found.sort((a, b) => a.position - b.position).map(({ id }) => id);
+  }
+  function ownColor(color) {
+    const accent = /^[a-z-]+$/.test(color) ? `var(--${color}-color, ${color})` : color;
+    return {
+      bg: `color-mix(in srgb, ${accent} 25%, white)`,
+      fg: `color-mix(in srgb, ${accent} 70%, black)`,
+      accent,
+      tint: `color-mix(in srgb, ${accent} 12%, transparent)`
+    };
+  }
+  function toPair(values) {
+    return [values].flat().filter((value) => value && typeof value === "string").slice(0, 2);
+  }
+  function ownWasteTypes(state, name) {
+    const types = state?.attributes?.waste_types;
+    return Array.isArray(types) && types.length === 2 ? types.map(String) : [name];
+  }
+  function chosenWasteTypes(chosen, own) {
+    return [0, 1].filter((i) => chosen[i] || i in own).map((i) => chosen[i] || own[i]);
   }
 
   // src/card.js
@@ -526,23 +592,18 @@
         sub: this._localize(`subtitle.${text}`, { days })
       };
     }
-    _color(name) {
-      const n = (name || "").toLowerCase();
-      if (n.includes("plastic") || n.includes("pmd"))
-        return { bg: "#FDE8D4", fg: "#C05A1A", accent: "#E8793A" };
-      if (n.includes("gft") || n.includes("bio") || n.includes("groen"))
-        return { bg: "#DDEFC9", fg: "#3B6D11", accent: "#5D9B2A" };
-      if (n.includes("papier") || n.includes("blauw") || n.includes("karton"))
-        return { bg: "#D4E8F6", fg: "#185FA5", accent: "#2B7FC7" };
-      if (n.includes("rest") || n.includes("grijs"))
-        return { bg: "#E5E5E2", fg: "#444441", accent: "#888780" };
-      if (n.includes("schoon") || n.includes("cleaning") || n.includes("reinig"))
-        return { bg: "#EDE9FE", fg: "#6D28D9", accent: "#7C3AED" };
-      return { bg: "#E5E5E2", fg: "#444441", accent: "#888780" };
+    // The colors and icons in the circle: one of each, or two next to each other for a duo container.
+    _icon(name, state, { colors, waste_types: wasteTypes }) {
+      const chosen = toPair(wasteTypes);
+      const types = chosenWasteTypes(chosen, ownWasteTypes(state, name));
+      const ownColors = toPair(colors).map((color) => ownColor(escapeHtml(color)));
+      const iconColors = [...Array(Math.max(types.length, ownColors.length)).keys()].map((i) => ownColors[i] || ownColors[0] || wasteType(types[i]).color);
+      const svgs = types.length < iconColors.length ? [this._iconSvg(chosen[0], wasteType().color.fg)] : types.map((type, i) => this._iconSvg(type, iconColors[i].fg));
+      return { colors: iconColors, svgs };
     }
     _iconSvg(name, color) {
       const n = (name || "").toLowerCase();
-      const base = `xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
+      const base = `xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" style="stroke:${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"`;
       if (n.includes("plastic") || n.includes("pmd"))
         return `<svg ${base}><path stroke="none" d="M0 0h24v24H0z" fill="none"/><path d="M10 5h4v-2a1 1 0 0 0 -1 -1h-2a1 1 0 0 0 -1 1v2z"/><path d="M14 3.5c0 1.626 .507 3.212 1.45 4.537l.05 .07a8.093 8.093 0 0 1 1.5 4.694v6.199a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2v-6.2c0 -1.682 .524 -3.322 1.5 -4.693l.05 -.07a7.823 7.823 0 0 0 1.45 -4.537"/><path d="M7 14.803a2.4 2.4 0 0 0 1 -.803a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 1 -.805"/></svg>`;
       if (n.includes("gft") || n.includes("bio") || n.includes("groen"))
@@ -601,7 +662,7 @@
     }
     _render() {
       if (!this._hass || !this._config) return;
-      const items = this._config.entities.map(({ entity: id, name }) => {
+      const items = this._config.entities.map(({ entity: id, name, ...settings }) => {
         const s = this._hass.states[id];
         if (!s) return null;
         const attrs = s.attributes || {};
@@ -612,8 +673,7 @@
           days,
           rawDate: s.state,
           urgency: this._urgency(days),
-          color: this._color(ownName),
-          iconSvg: this._iconSvg(ownName, this._color(ownName).fg),
+          icon: this._icon(ownName, s, settings),
           date: this._formatDate(s.state)
         };
       }).filter(Boolean).sort((a, b) => {
@@ -630,15 +690,17 @@
           lastSection = section;
         }
         const { level } = item.urgency;
+        const [color, secondColor] = item.icon.colors;
         const hasBorder = level === "today" || level === "tomorrow" || level === "soon";
-        const borderColor = level === "today" ? "#C0392B" : level === "tomorrow" ? item.color.accent : "#D4A017";
-        const cardBg = level === "today" || level === "tomorrow" ? item.color.bg + "44" : "var(--card-background-color,#fff)";
+        const borderColor = level === "today" ? "#C0392B" : level === "tomorrow" ? color.accent : "#D4A017";
+        const cardBg = level === "today" || level === "tomorrow" ? color.tint : "var(--card-background-color,#fff)";
+        const iconBg = secondColor ? `linear-gradient(90deg, ${color.bg} 50%, ${secondColor.bg} 50%)` : color.bg;
         cardsHtml += `
         <div class="acard" style="
           background:${cardBg};
           ${hasBorder ? `border-left:4px solid ${borderColor};border-top:none;border-right:none;border-bottom:none;` : "border:0.5px solid var(--divider-color,#e0e0e0);"}">
-          <div class="icon" style="background:${item.color.bg}">
-            ${item.iconSvg}
+          <div class="icon${item.icon.svgs.length > 1 ? " duo" : ""}" style="background:${iconBg}">
+            ${item.icon.svgs.join("")}
           </div>
           <div class="body">
             <p class="title">${escapeHtml(item.name)}</p>
@@ -663,6 +725,7 @@
         .sec-label:first-child { padding-top: 0; }
         .acard { display: flex; align-items: center; gap: 14px; border-radius: 12px; padding: 12px 14px; margin-bottom: 8px; }
         .icon { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .icon.duo svg { width: 16px; height: 16px; margin: 0 2px; }
         .body { flex: 1; min-width: 0; }
         .title { font-size: 14px; font-weight: 500; color: var(--primary-text-color); margin: 0 0 2px;
           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -690,18 +753,84 @@
     { name: "title", label: "editor.title", helper: "editor.title_helper", selector: { text: {} } }
   ];
   var ROW_SCHEMA = [ENTITY_FIELD];
-  var SETTINGS_SCHEMA = [
-    { ...ENTITY_FIELD, label: "editor.entity" },
-    { name: "name", label: "editor.name", selector: { entity_name: {} }, context: { entity: "entity" } }
-  ];
-  var ADD_SCHEMA = [{ name: "add_entity", label: "editor.add_entity", selector: ENTITY_SELECTOR }];
-  function toSettings(entry) {
-    const entityConfig = toEntityConfig(entry);
-    return { ...entityConfig, name: entityConfig.name || { type: "entity" } };
+  var inOneRow = (...schema) => ({ type: "grid", name: "", schema });
+  function settingsSchema([type, secondType], localize2) {
+    const wasteTypeSelector = {
+      select: {
+        mode: "dropdown",
+        options: WASTE_TYPE_IDS.map((id) => ({ value: id, label: localize2(`waste_type.${id}`) }))
+      }
+    };
+    const colorSelector = (accent) => ({
+      ui_color: accent ? { default_color: accent, extra_options: [{ value: accent, label: localize2("editor.default_color") }] } : {}
+    });
+    return [
+      { ...ENTITY_FIELD, label: "editor.entity" },
+      { name: "name", label: "editor.name", selector: { entity_name: {} }, context: { entity: "entity" } },
+      inOneRow(
+        { name: "waste_type", label: "editor.waste_type", selector: wasteTypeSelector },
+        { name: "color", label: "editor.color", selector: colorSelector(type.color.accent) }
+      ),
+      inOneRow(
+        {
+          name: "second_waste_type",
+          label: "editor.second_waste_type",
+          helper: "editor.second_helper",
+          selector: wasteTypeSelector
+        },
+        { name: "second_color", label: "editor.second_color", selector: colorSelector(secondType?.color.accent) }
+      )
+    ];
   }
-  function fromSettings({ name, ...entityConfig }) {
-    const isDefault = !name || name.type === "entity" && Object.keys(name).length === 1;
-    return fromEntityConfig(isDefault ? entityConfig : { ...entityConfig, name });
+  var ADD_SCHEMA = [{ name: "add_entity", label: "editor.add_entity", selector: ENTITY_SELECTOR }];
+  function toSettings(entry, ownTypes) {
+    const { waste_types: wasteTypes, colors, ...entityConfig } = toEntityConfig(entry);
+    const types = chosenWasteTypes(toPair(wasteTypes), ownTypes).map(wasteType);
+    const ownColors = toPair(colors);
+    const color = (i) => {
+      const value = ownColors[i] || types[i] && ownColors[0];
+      return value === types[i]?.color.accent ? void 0 : value;
+    };
+    return {
+      ...entityConfig,
+      // Without a value the name field shows Home Assistant's default, device and entity.
+      // The card's default is the entity alone, so that is what the field gets.
+      name: entityConfig.name || { type: "entity" },
+      waste_type: types[0].id,
+      color: color(0),
+      second_waste_type: types[1]?.id,
+      second_color: color(1)
+    };
+  }
+  function fromSettings(settings, ownTypes) {
+    const {
+      name,
+      waste_type: type,
+      color,
+      second_waste_type: secondType,
+      second_color: secondColor,
+      ...entityConfig
+    } = settings;
+    if (name && !(name.type === "entity" && Object.keys(name).length === 1)) entityConfig.name = name;
+    const [ownId, secondOwnId] = ownTypes.map((ownType) => wasteType(ownType).id);
+    if (type && type !== ownId || secondType && secondType !== secondOwnId) {
+      entityConfig.waste_types = [type || ownId || "rest", secondType || secondOwnId].filter(Boolean);
+    }
+    const defaultColors = chosenWasteTypes(toPair(entityConfig.waste_types), ownTypes).map((id) => wasteType(id).color.accent);
+    const colors = [color || defaultColors[0], secondColor || defaultColors[1]].filter(Boolean);
+    if ((color || secondColor) && !isEqual(colors, defaultColors)) entityConfig.colors = colors;
+    return fromEntityConfig(entityConfig);
+  }
+  var isSplit = (settings) => Boolean(settings.second_waste_type || settings.second_color);
+  function proposeTypes(settings, oldSettings, ownTypes) {
+    const guess = ownTypes.length === 1 && guessDuoTypes(ownTypes[0]);
+    if (!guess || isSplit(settings) === isSplit(oldSettings)) return settings;
+    const { waste_type: type, second_waste_type: secondType } = settings;
+    if (!isSplit(settings)) return { ...settings, waste_type: guess.includes(type) ? void 0 : type };
+    const isChosen = type && type !== wasteType(ownTypes[0]).id;
+    const other = (id) => id === guess[0] ? guess[1] : guess[0];
+    const second = secondType || (isChosen ? other(type) : guess[1]);
+    return { ...settings, waste_type: isChosen ? type : other(second), second_waste_type: second };
   }
   var isEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   var AfvalwijzerCardEditor = class extends HTMLElement {
@@ -759,6 +888,15 @@
         el.hass = this._hass;
       });
     }
+    _ownTypes(entityId) {
+      const state = this._hass.states[entityId];
+      return ownWasteTypes(state, state ? entityName(this._hass, entityId) : "");
+    }
+    _settingsSchema(entry) {
+      const { entity, waste_types: wasteTypes } = toEntityConfig(entry);
+      const types = chosenWasteTypes(toPair(wasteTypes), this._ownTypes(entity)).map(wasteType);
+      return settingsSchema(types, (key) => this._localize(key));
+    }
     // Shows either the list or the settings of one entity.
     _updateSettings() {
       if (this._editing >= this._entities.length) this._editing = null;
@@ -774,7 +912,12 @@
       const { entity, name } = toEntityConfig(entry);
       this._settings.querySelector(".heading").textContent = this._hass.states[entity] ? entityName(this._hass, entity, name) : entity;
       const form = this._settings.querySelector("ha-form");
-      if (!isEqual(fromSettings(form.data), entry)) form.data = toSettings(entry);
+      const schema = this._settingsSchema(entry);
+      if (!isEqual(form.schema, schema)) form.schema = schema;
+      const ownTypes = this._ownTypes(entity);
+      const settings = toSettings(entry, ownTypes);
+      const toEntry = (data) => fromSettings(data, ownTypes);
+      if (!isEqual(toEntry(form.data), toEntry(settings))) form.data = settings;
     }
     _createSettings() {
       const back = this._createIconButton(BACK_ICON, "editor.back", () => this._openSettings(null));
@@ -783,12 +926,27 @@
       const header = document.createElement("div");
       header.className = "settings-header";
       header.append(back, heading);
-      const form = this._createForm(SETTINGS_SCHEMA, (value) => {
-        this._setEntities(this._entities.with(this._editing, fromSettings(value)));
-        if (value.name === void 0) form.data = toSettings(fromSettings(value));
-      });
-      form.data = toSettings(this._entities[this._editing]);
+      const entry = this._entities[this._editing];
+      const form = this._createForm(this._settingsSchema(entry), (value) => this._settingsChanged(form, value));
+      form.data = toSettings(entry, this._ownTypes(toEntityConfig(entry).entity));
       return [header, form];
+    }
+    _settingsChanged(form, value) {
+      const oldEntry = this._entities[this._editing];
+      const oldOwnTypes = this._ownTypes(toEntityConfig(oldEntry).entity);
+      const oldSettings = toSettings(oldEntry, oldOwnTypes);
+      const ownTypes = this._ownTypes(value.entity);
+      const newSettings = { ...value };
+      if (value.entity !== oldSettings.entity) {
+        ["waste_type", "second_waste_type"].forEach((field, i) => {
+          if (value[field] === wasteType(oldOwnTypes[i]).id) newSettings[field] = void 0;
+        });
+      }
+      const entry = fromSettings(proposeTypes(newSettings, oldSettings, ownTypes), ownTypes);
+      this._setEntities(this._entities.with(this._editing, entry));
+      const settings = toSettings(entry, ownTypes);
+      form.schema = this._settingsSchema(entry);
+      form.data = { ...settings, name: value.name ?? settings.name };
     }
     _openSettings(index) {
       this._editing = index;

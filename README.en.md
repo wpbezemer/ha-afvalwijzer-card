@@ -17,6 +17,7 @@ Works with the [Afvalwijzer](https://github.com/xirixiz/homeassistant-afvalwijze
 - Sorts by the nearest collection date automatically
 - Groups into sections by calendar week
 - Short names, without the name of the device, or your own name per entity
+- Split icon for duo containers, and your own waste type and color per entity
 - First day of the week from your Home Assistant profile
 - Dutch and English, following the language of your Home Assistant profile
 - Visual editor with Home Assistant's own input fields
@@ -48,7 +49,7 @@ Install the Afvalwijzer integration through HACS before you use this card.
 
 ### With the visual editor
 
-Add a new card and search for **Afvalwijzer Card**. In the editor you set the title, and you can choose, replace and remove sensors. The pencil opens the settings of an entity, such as its name.
+Add a new card and search for **Afvalwijzer Card**. In the editor you set the title, and you can choose, replace and remove sensors. The pencil opens the settings of an entity: its name, waste type and color.
 
 ### With YAML
 
@@ -76,10 +77,31 @@ Options per entity:
 |--------|------|---------|-------------|
 | `entity` | string | required | Entity ID of the sensor |
 | `name` | string or name parts | Name of the entity | Name on the card |
+| `colors` | list | Color of the waste type | One color, or two for a split icon |
+| `waste_types` | list | Waste type in the name | One waste type, or two for a split icon: `rest`, `gft`, `papier`, `pmd` or `reiniging` |
 
 ### Names
 
 The card shows the name of the entity without the name of the device, for example `Papier` instead of `Afvalwijzer 1234AB 1 Papier`. In the editor you can enter your own name per entity, or build a name from parts such as device and entity. The name field in the editor needs Home Assistant 2025.11 or newer.
+
+### Duo containers and colors
+
+A duo container is one container for two types of waste. The card shows a split icon for it, with the color and icon of both. That happens by itself if the sensor has an attribute `waste_types` with two waste types, for example `rest` and `gfte`.
+
+Otherwise you choose the waste types yourself with `waste_types`, and the colors too if you want:
+
+```yaml
+entities:
+  - entity: sensor.afvalwijzer_restafval_gft
+    waste_types: [rest, gft]
+  - entity: sensor.afvalwijzer_papier_pmd
+    waste_types: [papier, pmd]
+    colors: [blue, "#ec5908"]
+```
+
+- With two values, the first is for the left half and the second for the right half.
+- A color is a name from Home Assistant's color list, such as `blue` or `deep-purple`, or a CSS color such as `#ec5908`. In the editor, type a color code in the search field of the color list.
+- If you choose a second waste type in the editor and the name of the entity has two in it, such as `Restafval/GFT`, the editor fills in the first one as a proposal.
 
 ### First day of the week
 

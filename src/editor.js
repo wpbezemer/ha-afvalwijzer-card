@@ -1,6 +1,9 @@
 import { fromEntityConfig, toEntityConfig } from './entities.js';
 import { entityName } from './entity-name.js';
 import { localize, userLanguage } from './localize.js';
+import {
+  WASTE_TYPE_IDS, chosenWasteTypes, guessDuoTypes, ownWasteTypes, toPair, wasteType,
+} from './waste-types.js';
 
 // mdi:close
 const REMOVE_ICON = 'M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z';
@@ -18,23 +21,101 @@ const MAIN_SCHEMA = [
   { name: 'title', label: 'editor.title', helper: 'editor.title_helper', selector: { text: {} } },
 ];
 const ROW_SCHEMA = [ENTITY_FIELD];
-const SETTINGS_SCHEMA = [
-  { ...ENTITY_FIELD, label: 'editor.entity' },
-  { name: 'name', label: 'editor.name', selector: { entity_name: {} }, context: { entity: 'entity' } },
-];
+// Without a name, the fields in it are saved like the others.
+const inOneRow = (...schema) => ({ type: 'grid', name: '', schema });
+// `types` are the waste types that the card shows: one, or two for a split icon.
+function settingsSchema([type, secondType], localize) {
+  const wasteTypeSelector = {
+    select: {
+      mode: 'dropdown',
+      options: WASTE_TYPE_IDS.map(id => ({ value: id, label: localize(`waste_type.${id}`) })),
+    },
+  };
+  // Home Assistant's color list doesn't have the card's colors, so the default is added to it.
+  const colorSelector = accent => ({
+    ui_color: accent
+      ? { default_color: accent, extra_options: [{ value: accent, label: localize('editor.default_color') }] }
+      : {},
+  });
+  return [
+    { ...ENTITY_FIELD, label: 'editor.entity' },
+    { name: 'name', label: 'editor.name', selector: { entity_name: {} }, context: { entity: 'entity' } },
+    inOneRow(
+      { name: 'waste_type', label: 'editor.waste_type', selector: wasteTypeSelector },
+      { name: 'color', label: 'editor.color', selector: colorSelector(type.color.accent) },
+    ),
+    inOneRow(
+      {
+        name: 'second_waste_type',
+        label: 'editor.second_waste_type',
+        helper: 'editor.second_helper',
+        selector: wasteTypeSelector,
+      },
+      { name: 'second_color', label: 'editor.second_color', selector: colorSelector(secondType?.color.accent) },
+    ),
+  ];
+}
 const ADD_SCHEMA = [{ name: 'add_entity', label: 'editor.add_entity', selector: ENTITY_SELECTOR }];
 
-// The name field shows Home Assistant's default, device and entity, when it has no value.
-// The card's default is the entity alone, so that is what the field gets.
-function toSettings(entry) {
-  const entityConfig = toEntityConfig(entry);
-  return { ...entityConfig, name: entityConfig.name || { type: 'entity' } };
+// The form has a field for each waste type and color, the config a list of both.
+// `ownTypes` are the waste types that the entity has by itself.
+function toSettings(entry, ownTypes) {
+  const { waste_types: wasteTypes, colors, ...entityConfig } = toEntityConfig(entry);
+  const types = chosenWasteTypes(toPair(wasteTypes), ownTypes).map(wasteType);
+  const ownColors = toPair(colors);
+  const color = i => {
+    // One color is for both halves.
+    const value = ownColors[i] || (types[i] && ownColors[0]);
+    return value === types[i]?.color.accent ? undefined : value;
+  };
+  return {
+    ...entityConfig,
+    // Without a value the name field shows Home Assistant's default, device and entity.
+    // The card's default is the entity alone, so that is what the field gets.
+    name: entityConfig.name || { type: 'entity' },
+    waste_type: types[0].id,
+    color: color(0),
+    second_waste_type: types[1]?.id,
+    second_color: color(1),
+  };
 }
 
-// Leaves out a name that is empty or the default.
-function fromSettings({ name, ...entityConfig }) {
-  const isDefault = !name || (name.type === 'entity' && Object.keys(name).length === 1);
-  return fromEntityConfig(isDefault ? entityConfig : { ...entityConfig, name });
+// Leaves out what is empty or the default.
+function fromSettings(settings, ownTypes) {
+  const {
+    name, waste_type: type, color, second_waste_type: secondType, second_color: secondColor, ...entityConfig
+  } = settings;
+  if (name && !(name.type === 'entity' && Object.keys(name).length === 1)) entityConfig.name = name;
+
+  // A list needs its first value to have a second one, so an empty field gets its default.
+  const [ownId, secondOwnId] = ownTypes.map(ownType => wasteType(ownType).id);
+  if ((type && type !== ownId) || (secondType && secondType !== secondOwnId)) {
+    entityConfig.waste_types = [type || ownId || 'rest', secondType || secondOwnId].filter(Boolean);
+  }
+
+  const defaultColors = chosenWasteTypes(toPair(entityConfig.waste_types), ownTypes)
+    .map(id => wasteType(id).color.accent);
+  const colors = [color || defaultColors[0], secondColor || defaultColors[1]].filter(Boolean);
+  if ((color || secondColor) && !isEqual(colors, defaultColors)) entityConfig.colors = colors;
+
+  return fromEntityConfig(entityConfig);
+}
+
+const isSplit = settings => Boolean(settings.second_waste_type || settings.second_color);
+
+// With a first second waste type or color, proposes the waste types from the name of the entity.
+// Without a second one, takes the proposal for the first back.
+function proposeTypes(settings, oldSettings, ownTypes) {
+  const guess = ownTypes.length === 1 && guessDuoTypes(ownTypes[0]);
+  if (!guess || isSplit(settings) === isSplit(oldSettings)) return settings;
+
+  const { waste_type: type, second_waste_type: secondType } = settings;
+  if (!isSplit(settings)) return { ...settings, waste_type: guess.includes(type) ? undefined : type };
+
+  const isChosen = type && type !== wasteType(ownTypes[0]).id;
+  const other = id => (id === guess[0] ? guess[1] : guess[0]);
+  const second = secondType || (isChosen ? other(type) : guess[1]);
+  return { ...settings, waste_type: isChosen ? type : other(second), second_waste_type: second };
 }
 
 const isEqual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -106,6 +187,17 @@ export class AfvalwijzerCardEditor extends HTMLElement {
     this.shadowRoot.querySelectorAll('ha-form, ha-entity-picker').forEach(el => { el.hass = this._hass; });
   }
 
+  _ownTypes(entityId) {
+    const state = this._hass.states[entityId];
+    return ownWasteTypes(state, state ? entityName(this._hass, entityId) : '');
+  }
+
+  _settingsSchema(entry) {
+    const { entity, waste_types: wasteTypes } = toEntityConfig(entry);
+    const types = chosenWasteTypes(toPair(wasteTypes), this._ownTypes(entity)).map(wasteType);
+    return settingsSchema(types, key => this._localize(key));
+  }
+
   // Shows either the list or the settings of one entity.
   _updateSettings() {
     if (this._editing >= this._entities.length) this._editing = null;
@@ -126,7 +218,13 @@ export class AfvalwijzerCardEditor extends HTMLElement {
 
     // The form can be ahead of the config, such as an emptied name before a new one is typed.
     const form = this._settings.querySelector('ha-form');
-    if (!isEqual(fromSettings(form.data), entry)) form.data = toSettings(entry);
+    const schema = this._settingsSchema(entry);
+    if (!isEqual(form.schema, schema)) form.schema = schema;
+
+    const ownTypes = this._ownTypes(entity);
+    const settings = toSettings(entry, ownTypes);
+    const toEntry = data => fromSettings(data, ownTypes);
+    if (!isEqual(toEntry(form.data), toEntry(settings))) form.data = settings;
   }
 
   _createSettings() {
@@ -139,13 +237,31 @@ export class AfvalwijzerCardEditor extends HTMLElement {
     header.className = 'settings-header';
     header.append(back, heading);
 
-    const form = this._createForm(SETTINGS_SCHEMA, value => {
-      this._setEntities(this._entities.with(this._editing, fromSettings(value)));
-      // Restoring the default clears the field, so it gets the card's default back.
-      if (value.name === undefined) form.data = toSettings(fromSettings(value));
-    });
-    form.data = toSettings(this._entities[this._editing]);
+    const entry = this._entities[this._editing];
+    const form = this._createForm(this._settingsSchema(entry), value => this._settingsChanged(form, value));
+    form.data = toSettings(entry, this._ownTypes(toEntityConfig(entry).entity));
     return [header, form];
+  }
+
+  _settingsChanged(form, value) {
+    const oldEntry = this._entities[this._editing];
+    const oldOwnTypes = this._ownTypes(toEntityConfig(oldEntry).entity);
+    const oldSettings = toSettings(oldEntry, oldOwnTypes);
+    const ownTypes = this._ownTypes(value.entity);
+    const newSettings = { ...value };
+    if (value.entity !== oldSettings.entity) {
+      // The fields still have the waste types of the old entity. Only chosen ones stay.
+      ['waste_type', 'second_waste_type'].forEach((field, i) => {
+        if (value[field] === wasteType(oldOwnTypes[i]).id) newSettings[field] = undefined;
+      });
+    }
+    const entry = fromSettings(proposeTypes(newSettings, oldSettings, ownTypes), ownTypes);
+    this._setEntities(this._entities.with(this._editing, entry));
+
+    // An emptied field gets its default back, but a name can be empty while it is typed.
+    const settings = toSettings(entry, ownTypes);
+    form.schema = this._settingsSchema(entry);
+    form.data = { ...settings, name: value.name ?? settings.name };
   }
 
   _openSettings(index) {

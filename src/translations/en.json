@@ -28,5 +28,16 @@
   "editor.edit_entity": "Edit",
   "editor.back": "Back",
   "editor.entity": "Entity",
-  "editor.name": "Name"
+  "editor.name": "Name",
+  "editor.color": "Color",
+  "editor.second_color": "Second color",
+  "editor.second_helper": "For a container with two waste types",
+  "editor.waste_type": "Waste type",
+  "editor.second_waste_type": "Second waste type",
+  "editor.default_color": "Standard color",
+  "waste_type.rest": "Residual waste",
+  "waste_type.gft": "Organic waste",
+  "waste_type.papier": "Paper",
+  "waste_type.pmd": "Plastic / PMD",
+  "waste_type.reiniging": "Container cleaning"
 }

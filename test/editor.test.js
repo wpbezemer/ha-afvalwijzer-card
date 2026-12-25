@@ -37,6 +37,8 @@ const [editButton, removeButton] = [0, 1].map(n => i => rows()[i].querySelectorA
 const list = () => editor.shadowRoot.querySelector('.list');
 const settings = () => editor.shadowRoot.querySelector('.settings');
 const settingsForm = () => settings().querySelector('ha-form');
+// The fields of the settings, also those next to each other in a row.
+const settingsFields = () => settingsForm().schema.flatMap(field => field.schema || field);
 const click = button => button.dispatchEvent(new Event('click'));
 
 // Like ha-form, which takes over the new value before it reports it.
@@ -210,13 +212,14 @@ describe('settings of an entity', () => {
   });
 
   test.each([
-    ['nl', 'Bewerken', 'Terug', 'Entiteit', 'Naam'],
-    ['en', 'Edit', 'Back', 'Entity', 'Name'],
-  ])('labels in %s', (language, edit, back, entity, name) => {
+    ['nl', 'Bewerken', 'Terug', ['Entiteit', 'Naam', 'Afvalsoort', 'Kleur', 'Tweede afvalsoort', 'Tweede kleur'], 'Voor een container met twee afvalsoorten'],
+    ['en', 'Edit', 'Back', ['Entity', 'Name', 'Waste type', 'Color', 'Second waste type', 'Second color'], 'For a container with two waste types'],
+  ])('labels in %s', (language, edit, back, fields, helper) => {
     openSettings(GFT, language);
     expect(editButton(1).label).toBe(edit);
     expect(settings().querySelector('ha-icon-button').label).toBe(back);
-    expect(settingsForm().schema.map(settingsForm().computeLabel)).toEqual([entity, name]);
+    expect(settingsFields().map(settingsForm().computeLabel)).toEqual(fields);
+    expect(settingsFields().map(settingsForm().computeHelper).filter(Boolean)).toEqual([helper]);
   });
 
   test("use Home Assistant's name field, for the chosen entity", () => {
@@ -226,7 +229,7 @@ describe('settings of an entity', () => {
 
   test("show the card's default when there is no name", () => {
     openSettings(GFT);
-    expect(settingsForm().data).toEqual({ entity: GFT, name: { type: 'entity' } });
+    expect(settingsForm().data).toMatchObject({ entity: GFT, name: { type: 'entity' } });
   });
 
   test.each([['Groene bak', 'Groene bak'], [NAME, 'Afvalwijzer 1234AB 1 GFT']])('set the name %j', (name, heading) => {
@@ -282,6 +285,202 @@ describe('settings of an entity', () => {
     editor.hass = createHass({ language: 'en' });
     expect(settings().hidden).toBe(false);
     expect(settings().querySelector('ha-icon-button').label).toBe('Back');
+  });
+});
+
+describe('waste types and colors of an entity', () => {
+  const DUO = 'sensor.afvalwijzer_1234ab_1_duo';
+  const GREEN = '#5D9B2A';
+  const GREY = '#888780';
+
+  function openColors(entry) {
+    editor = document.createElement('afvalwijzer-card-editor');
+    fired = [];
+    editor.addEventListener('config-changed', ev => {
+      fired.push(ev.detail.config);
+      editor.setConfig(ev.detail.config);
+    });
+    const states = {
+      [GFT]: deviceSensor('GFT', 1),
+      [DUO]: deviceSensor('Restafval/GFT', 1, undefined, { waste_types: ['gfte', 'rest'] }),
+      'sensor.afvalwijzer_1234ab_1_both': deviceSensor('Restafval/GFT', 1),
+    };
+    editor.hass = createHass({ states });
+    editor.setConfig({ type: TYPE, entities: [entry] });
+    click(editButton(0));
+  }
+
+  const selector = name => settingsFields().find(field => field.name === name).selector;
+  const defaults = () => ['color', 'second_color'].map(name => selector(name).ui_color.default_color);
+  const types = () => [settingsForm().data.waste_type, settingsForm().data.second_waste_type];
+  const colors = () => [settingsForm().data.color, settingsForm().data.second_color];
+  const saved = () => fired.at(-1).entities[0];
+
+  test.each([[GFT, ['gft', undefined]], [DUO, ['gft', 'rest']], [PMD, [undefined, undefined]]])(
+    "show the entity's own waste types: %s", (entity, expected) => {
+      openColors(entity);
+      expect(types()).toEqual(expected);
+    },
+  );
+
+  test('offer the waste types that the card has an icon for', () => {
+    openColors(GFT);
+    expect(selector('waste_type').select.options).toEqual([
+      { value: 'rest', label: 'Restafval' },
+      { value: 'gft', label: 'GFT / Bio' },
+      { value: 'papier', label: 'Papier' },
+      { value: 'pmd', label: 'Plastic / PMD' },
+      { value: 'reiniging', label: 'Containerreiniging' },
+    ]);
+    expect(selector('second_waste_type')).toEqual(selector('waste_type'));
+  });
+
+  test('are in one row per half', () => {
+    openColors(GFT);
+    const rows = settingsForm().schema.filter(field => field.type === 'grid');
+    expect(rows.map(row => row.schema.map(field => field.name)))
+      .toEqual([['waste_type', 'color'], ['second_waste_type', 'second_color']]);
+  });
+
+  test('save waste types as one list', () => {
+    openColors(GFT);
+    change(settingsForm(), { waste_type: 'papier' });
+    expect(saved()).toEqual({ entity: GFT, waste_types: ['papier'] });
+    expect(defaults()[0]).toBe('#2B7FC7');
+    change(settingsForm(), { second_waste_type: 'rest' });
+    expect(saved()).toEqual({ entity: GFT, waste_types: ['papier', 'rest'] });
+    change(settingsForm(), { second_waste_type: undefined });
+    expect(saved()).toEqual({ entity: GFT, waste_types: ['papier'] });
+    change(settingsForm(), { waste_type: undefined });
+    expect(saved()).toBe(GFT);
+    expect(types()).toEqual(['gft', undefined]);
+  });
+
+  test('keep an unknown first waste type drawn as it was', () => {
+    openColors(PMD);
+    change(settingsForm(), { second_waste_type: 'gft' });
+    expect(saved()).toEqual({ entity: PMD, waste_types: ['rest', 'gft'] });
+  });
+
+  test('a default color follows another waste type', () => {
+    openColors({ entity: GFT, waste_types: ['gft', 'rest'], colors: [GREEN, 'red'] });
+    expect(colors()).toEqual([undefined, 'red']);
+    change(settingsForm(), { waste_type: 'papier' });
+    expect(saved()).toEqual({ entity: GFT, waste_types: ['papier', 'rest'], colors: ['#2B7FC7', 'red'] });
+  });
+
+  test('chosen waste types stay with another entity, those of the entity do not', () => {
+    openColors({ entity: GFT, waste_types: ['papier'] });
+    change(settingsForm(), { entity: DUO });
+    expect(saved()).toEqual({ entity: DUO, waste_types: ['papier', 'rest'] });
+
+    openColors(DUO);
+    change(settingsForm(), { entity: GFT });
+    expect(saved()).toBe(GFT);
+  });
+
+  describe('with two waste types in the name', () => {
+    const BOTH = 'sensor.afvalwijzer_1234ab_1_both';
+
+    test('do not propose anything before there is a second waste type or color', () => {
+      openColors(BOTH);
+      change(settingsForm(), { color: 'red' });
+      expect(saved()).toEqual({ entity: BOTH, colors: ['red'] });
+    });
+
+    test.each([['gft', ['rest', 'gft']], ['rest', ['gft', 'rest']]])(
+      'propose the other one for the first: %s', (second, expected) => {
+        openColors(BOTH);
+        change(settingsForm(), { second_waste_type: second });
+        expect(saved()).toEqual({ entity: BOTH, waste_types: expected });
+        expect(types()).toEqual(expected);
+      },
+    );
+
+    test('propose both with a second color', () => {
+      openColors(BOTH);
+      change(settingsForm(), { second_color: 'red' });
+      expect(saved()).toEqual({ entity: BOTH, waste_types: ['rest', 'gft'], colors: [GREY, 'red'] });
+      expect(types()).toEqual(['rest', 'gft']);
+      expect(colors()).toEqual([undefined, 'red']);
+    });
+
+    test('keep a waste type that was already chosen', () => {
+      openColors({ entity: BOTH, waste_types: ['papier'] });
+      change(settingsForm(), { second_waste_type: 'gft' });
+      expect(saved()).toEqual({ entity: BOTH, waste_types: ['papier', 'gft'] });
+    });
+
+    test('take the proposal back without a second waste type', () => {
+      openColors(BOTH);
+      change(settingsForm(), { second_waste_type: 'gft' });
+      change(settingsForm(), { second_waste_type: undefined });
+      expect(saved()).toBe(BOTH);
+      expect(types()).toEqual(['gft', undefined]);
+    });
+  });
+  test.each([[GFT, [GREEN, undefined]], [DUO, [GREEN, GREY]], [PMD, [GREY, undefined]]])(
+    "show the entity's own colors as the default: %s", (entity, expected) => {
+      openColors(entity);
+      expect(defaults()).toEqual(expected);
+      expect(colors()).toEqual([undefined, undefined]);
+    },
+  );
+
+  test("add the default to Home Assistant's color list", () => {
+    openColors(GFT);
+    expect(['color', 'second_color'].map(name => selector(name).ui_color.extra_options))
+      .toEqual([[{ value: GREEN, label: 'Standaardkleur' }], undefined]);
+  });
+
+  test('follow another entity', () => {
+    openColors(GFT);
+    change(settingsForm(), { entity: DUO });
+    expect(defaults()).toEqual([GREEN, GREY]);
+    expect(saved()).toBe(DUO);
+  });
+
+  test('are saved as one list', () => {
+    openColors(GFT);
+    change(settingsForm(), { color: 'red' });
+    expect(saved()).toEqual({ entity: GFT, colors: ['red'] });
+    change(settingsForm(), { second_color: '#476447' });
+    expect(saved()).toEqual({ entity: GFT, colors: ['red', '#476447'] });
+    change(settingsForm(), { second_color: undefined });
+    expect(saved()).toEqual({ entity: GFT, colors: ['red'] });
+    change(settingsForm(), { color: undefined });
+    expect(saved()).toBe(GFT);
+  });
+
+  test('fill the other color with its default', () => {
+    openColors(GFT);
+    change(settingsForm(), { second_color: 'red' });
+    expect(saved()).toEqual({ entity: GFT, colors: [GREEN, 'red'] });
+
+    openColors(DUO);
+    change(settingsForm(), { color: 'red' });
+    expect(saved()).toEqual({ entity: DUO, colors: ['red', GREY] });
+  });
+
+  test('are left out when both are the default', () => {
+    openColors({ entity: DUO, colors: ['red', GREY] });
+    change(settingsForm(), { color: undefined });
+    expect(saved()).toBe(DUO);
+  });
+
+  test('stay the same when the name changes', () => {
+    openColors({ entity: DUO, colors: ['red'] });
+    expect(colors()).toEqual(['red', 'red']);
+    change(settingsForm(), { name: 'Bak' });
+    expect(saved()).toEqual({ entity: DUO, name: 'Bak', colors: ['red', 'red'] });
+  });
+
+  test('do not reset an emptied name', () => {
+    openColors({ entity: GFT, colors: ['red'], name: 'Bak' });
+    const form = settingsForm();
+    change(form, { name: '' });
+    editor.setConfig(fired.at(-1));
+    expect(form.data.name).toBe('');
   });
 });
 
