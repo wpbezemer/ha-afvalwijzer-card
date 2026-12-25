@@ -1,5 +1,7 @@
 # Afvalwijzer Card
 
+**Nederlands** | [English](README.en.md)
+
 Een mooie Lovelace custom card voor Home Assistant die ophaaldata van afvalfracties toont met urgentie-indicatoren.
 
 Werkt samen met de [Afvalwijzer](https://github.com/xirixiz/homeassistant-afvalwijzer) integratie van [@xirixiz](https://github.com/xirixiz). Getest en ontwikkeld op basis van deze integratie.
@@ -14,9 +16,10 @@ Werkt samen met de [Afvalwijzer](https://github.com/xirixiz/homeassistant-afvalw
 - Automatische urgentie-kleuren (Vandaag / Morgen / Deze week / Volgende week)
 - Sorteert automatisch op dichtstbijzijnde ophaaldag
 - Groepeert per sectie op basis van kalenderweek
-- Keuze tussen week start op Maandag of Zondag
-- Visuele editor in de Lovelace UI
-- Al-typend filteren bij toevoegen van entiteiten
+- Korte namen, zonder de naam van het apparaat, of een eigen naam per entiteit
+- Eerste dag van de week volgens je Home Assistant-profiel
+- Nederlands en Engels, volgens de taal van je Home Assistant-profiel
+- Visuele editor met de invoervelden van Home Assistant zelf
 - Werkt met de `days_until_collection_date` attribuut
 
 ## Vereisten
@@ -45,18 +48,18 @@ Installeer eerst de Afvalwijzer integratie via HACS voordat je deze card gebruik
 
 ### Via de visuele editor
 
-Voeg een nieuwe kaart toe en zoek op **Afvalwijzer Card**. Je kunt entiteiten toevoegen door te typen — de editor filtert automatisch op beschikbare entiteiten.
+Voeg een nieuwe kaart toe en zoek op **Afvalwijzer Card**. In de editor stel je de titel in en kun je sensoren kiezen, vervangen en verwijderen. Met het potlood open je de instellingen van een entiteit, zoals de naam.
 
 ### Via YAML
 
 ```yaml
 type: custom:afvalwijzer-card
 title: Afvalkalender
-week_starts_on: monday   # of sunday
 entities:
   - sensor.afvalwijzer_restafval
   - sensor.afvalwijzer_gft
-  - sensor.afvalwijzer_papier
+  - entity: sensor.afvalwijzer_papier
+    name: Blauwe bak
   - sensor.afvalwijzer_pmd
 ```
 
@@ -64,9 +67,25 @@ entities:
 
 | Optie | Type | Standaard | Omschrijving |
 |-------|------|-----------|--------------|
-| `title` | string | `Afvalkalender` | Titel van de kaart |
-| `entities` | list | verplicht | Lijst van sensor entiteiten |
-| `week_starts_on` | `monday` \| `sunday` | `monday` | Eerste dag van de week |
+| `title` | string | `Afvalkalender` (Engels: `Waste calendar`) | Titel van de kaart |
+| `entities` | list | verplicht | Lijst van sensor entiteiten: een entiteit-ID, of een object met de opties hieronder |
+
+Opties per entiteit:
+
+| Optie | Type | Standaard | Omschrijving |
+|-------|------|-----------|--------------|
+| `entity` | string | verplicht | Entiteit-ID van de sensor |
+| `name` | string of naamdelen | Naam van de entiteit | Naam op de kaart |
+
+### Namen
+
+De kaart toont de naam van de entiteit zonder de naam van het apparaat, bijvoorbeeld `Papier` in plaats van `Afvalwijzer 1234AB 1 Papier`. In de editor kun je per entiteit een eigen naam invullen, of een naam samenstellen uit delen zoals apparaat en entiteit. Het naamveld in de editor heeft Home Assistant 2025.11 of nieuwer nodig.
+
+### Eerste dag van de week
+
+De kaart gebruikt **Eerste dag van de week** uit je Home Assistant-profiel. Staat die op **Automatisch**, dan bepaalt de taal van je profiel de dag: maandag bij `Nederlands` en `English (GB)`, zondag bij `English`.
+
+De optie `week_starts_on` uit eerdere versies wordt niet meer gebruikt.
 
 ## Urgentie-niveaus
 
@@ -74,13 +93,12 @@ entities:
 |-------|---------|-------|
 | **Vandaag!** | Ophaaldag is vandaag | Rood |
 | **Morgen!** | Ophaaldag is morgen | Oranje |
-| **X dagen** | Binnen de huidige kalenderweek | Amber |
-| **X dagen** | Volgende kalenderweek | Grijs |
-| **X dagen** | Later | Gedimpt grijs |
+| **X dagen** | Over 2 tot en met 6 dagen | Amber |
+| **X dagen** | Over 7 dagen of later | Grijs |
 
 ## Ondersteunde fracties
 
-De kaart herkent automatisch de fractie op basis van de `friendly_name` van de entiteit en toont het bijbehorende icoon en kleur:
+De kaart herkent automatisch de fractie op basis van de naam van de entiteit en toont het bijbehorende icoon en kleur. De naam van het apparaat en een eigen naam op de kaart tellen niet mee.
 
 | Fractie | Herkend op | Kleur |
 |---------|-----------|-------|
@@ -89,6 +107,25 @@ De kaart herkent automatisch de fractie op basis van de `friendly_name` van de e
 | Papier | `papier`, `blauw`, `karton` | Blauw |
 | Restafval | `rest`, `grijs` | Grijs |
 | Container reiniging | `schoon`, `cleaning`, `reinig` | Paars |
+
+## Ontwikkeling
+
+De broncode staat in `src/`. `afvalwijzer-card.js` wordt daaruit gebouwd: pas dat bestand niet rechtstreeks aan.
+
+```bash
+npm install
+npm run build   # bouwt afvalwijzer-card.js
+npm test        # draait de tests
+```
+
+Commit na een wijziging in `src/` ook het opnieuw gebouwde `afvalwijzer-card.js`.
+
+### Een taal toevoegen
+
+1. Kopieer `src/translations/en.json` naar een bestand met de taalcode, bijvoorbeeld `de.json`.
+2. Vertaal de teksten. Laat de sleutels en de delen tussen accolades, zoals `{days}`, ongewijzigd.
+3. Importeer het bestand in `src/localize.js` en voeg de taal toe aan `TRANSLATIONS`.
+4. Draai `npm run build` en `npm test`.
 
 ## Licentie
 
